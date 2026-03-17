@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>DNA КОМНАТА · 300k ЧАСТИЦ · ОДНА КОМНАТА ДЛЯ ВСЕХ</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000;
+            color: #0ff;
+            font-family: 'Courier New', monospace;
+            height: 100vh;
+            overflow: hidden;
+            padding: 8px;
+        }
+
+        #app {
+            max-width: 600px;
+            margin: 0 auto;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background: #111;
+            border: 2px solid #f0f;
+            border-radius: 30px;
+            font-size: 14px;
+        }
+
+        .status-led {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #333;
+        }
+
+        .status-led.connected {
+            background: #0f0;
+            box-shadow: 0 0 15px #0f0;
+        }
+
+        .camera-preview {
+            width: 100%;
+            aspect-ratio: 16/9;
+            background: #0a0a1a;
+            border: 3px solid #0ff;
+            border-radius: 20px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #cameraCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .room-section {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        #joinBtn {
+            width: 100%;
+            padding: 18px;
+            background: #111;
+            border: 3px solid #0ff;
+            border-radius: 40px;
+            color: #0ff;
+            font-size: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        #joinBtn.active {
+            background: #0f0;
+            border-color: #0f0;
+            color: #000;
+        }
+
+        .room-input {
+            width: 100%;
+            background: #000;
+            border: 2px solid #f0f;
+            color: #0ff;
+            font-size: 16px;
+            padding: 10px 15px;
+            border-radius: 30px;
+            text-align: center;
+        }
+
+        .participants-bar {
+            display: flex;
+            gap: 5px;
+            padding: 8px;
+            background: #111;
+            border: 2px solid #ff0;
+            border-radius: 30px;
+            overflow-x: auto;
+            white-space: nowrap;
+        }
+
+        .participant-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            background: #222;
+            border: 1px solid #0ff;
+            border-radius: 20px;
+            color: #0ff;
+            font-size: 12px;
+        }
+
+        #navTo3D {
+            width: 100%;
+            padding: 16px;
+            background: #111;
+            border: 3px solid #0ff;
+            border-radius: 40px;
+            color: #0ff;
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 12px;
+            background: #111;
+            border: 2px solid #ff0;
+            border-radius: 30px;
+            color: #ff0;
+            font-size: 12px;
+            margin-top: auto;
+        }
+
+        #studio3D {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #000;
+            z-index: 1000;
+            display: none;
+        }
+
+        #studio3D.active {
+            display: block;
+        }
+
+        #canvas3d {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        #backFrom3d {
+            position: fixed;
+            top: 15px;
+            right: 15px;
+            width: 50px;
+            height: 50px;
+            background: #111;
+            border: 3px solid #f0f;
+            border-radius: 50%;
+            color: #f0f;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 1001;
+        }
+        
+        .hidden-video {
+            display: none;
+        }
+        
+        #participantsList {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="status-bar">
+            <span>🧬 DNA КОМНАТА</span>
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span id="statusText">НЕТ В КОМНАТЕ</span>
+                <div id="statusLed" class="status-led"></div>
+            </div>
+        </div>
+
+        <div class="camera-preview">
+            <canvas id="cameraCanvas" width="640" height="360"></canvas>
+        </div>
+
+        <div class="room-section">
+            <input type="text" class="room-input" id="roomId" placeholder="НАЗВАНИЕ КОМНАТЫ" value="dna-room">
+            <button id="joinBtn">🚪 ВОЙТИ В КОМНАТУ</button>
+        </div>
+
+        <div class="participants-bar">
+            <span style="color:#ff0;">👥 В КОМНАТЕ:</span>
+            <div id="participantsList"></div>
+        </div>
+
+        <button id="navTo3D">🎬 3D · 300k ЧАСТИЦ</button>
+
+        <div class="stats">
+            <span>📤 <span id="bytesSent">0</span> КБ/мин</span>
+            <span>🧬 <span id="particleInfo">300k</span></span>
+            <span id="participantCount">👤 0</span>
+        </div>
+    </div>
+
+    <div id="studio3D">
+        <canvas id="canvas3d"></canvas>
+        <div id="backFrom3d">◀</div>
+    </div>
+
+    <video id="cameraVideo" class="hidden-video" playsinline muted></video>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    
+    <script>
+        (function() {
+            // ==================== ГЛОБАЛЬНЫЙ КОНФИГ ====================
+            const CONFIG = {
+                MAX_PARTICLES: 300000,
+                ZONE_WIDTH: 1200,
+                ZONE_HEIGHT: 720,
+                X_SCALE: 38,
+                Z_SCALE: 19,
+                SERVER_URL: 'https://dna-server-7gv2.onrender.com' // бесплатный сервер на render.com
+            };
+
+            // ==================== СОСТОЯНИЕ ====================
+            const state = {
+                inRoom: false,
+                roomId: 'dna-room',
+                socket: null,
+                myId: Math.random().toString(36).substring(2, 10), // уникальный ID
+                participants: {}, // { id: { rx, ry, lastSeen } }
+                cameraActive: false,
+                cameraStream: null,
+                frameCount: 0,
+                bytesSent: 0,
+                lastMinuteCheck: Date.now()
+            };
+
+            // ==================== ЭЛЕМЕНТЫ ====================
+            const cameraCanvas = document.getElementById('cameraCanvas');
+            const ctx = cameraCanvas.getContext('2d');
+            const cameraVideo = document.getElementById('cameraVideo');
+            const joinBtn = document.getElementById('joinBtn');
+            const roomInput = document.getElementById('roomId');
+            const navTo3D = document.getElementById('navTo3D');
+            const backFrom3d = document.getElementById('backFrom3d');
+            const studio3D = document.getElementById('studio3D');
+            const canvas3d = document.getElementById('canvas3d');
+            const statusLed = document.getElementById('statusLed');
+            const statusText = document.getElementById('statusText');
+            const participantsList = document.getElementById('participantsList');
+            const participantCount = document.getElementById('participantCount');
+            const bytesSentSpan = document.getElementById('bytesSent');
+            const particleInfo = document.getElementById('particleInfo');
+
+            // ==================== ЗАПУСК КАМЕРЫ ====================
+            async function startCamera() {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ 
+                        video: { 
+                            width: 640, 
+                            height: 360,
+                            facingMode: 'user'
+                        },
+                        audio: false 
+                    });
+                    
+                    state.cameraStream = stream;
+                    cameraVideo.srcObject = stream;
+                    
+                    await new Promise((resolve) => {
+                        cameraVideo.onloadedmetadata = () => {
+                            cameraVideo.play();
+                            resolve();
+                        };
+                    });
+                    
+                    state.cameraActive = true;
+                    
+                    // Запускаем отрисовку
+                    drawLoop();
+                    
+                    return true;
+                    
+                } catch (e) {
+                    alert('Ошибка камеры: ' + e.message);
+                    return false;
+                }
+            }
+
+            // ==================== ОСТАНОВ КАМЕРЫ ====================
+            function stopCamera() {
+                if (state.cameraStream) {
+                    state.cameraStream.getTracks().forEach(t => t.stop());
+                    state.cameraStream = null;
+                }
+                state.cameraActive = false;
+            }
+
+            // ==================== ЦИКЛ ОТРИСОВКИ ====================
+            function drawLoop() {
+                if (!state.cameraActive || !cameraVideo.videoWidth) {
+                    requestAnimationFrame(drawLoop);
+                    return;
+                }
+                
+                // Рисуем себя на левой половине
+                ctx.drawImage(cameraVideo, 0, 0, 320, 360);
+                
+                // Рисуем других участников на правой половине
+                let x = 330;
+                let y = 0;
+                const maxWidth = 300;
+                const maxHeight = 360;
+                
+                for (let id in state.participants) {
+                    if (id === state.myId) continue; // себя уже нарисовали
+                    
+                    const p = state.participants[id];
+                    
+                    // Рисуем заглушку для других участников
+                    // Здесь должен быть твой алгоритм восстановления из rx, ry
+                    ctx.fillStyle = `rgb(${Math.floor(p.rx*255)}, ${Math.floor(p.ry*255)}, 200)`;
+                    ctx.fillRect(x, y, 140, 100);
+                    
+                    // ID участника
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '12px monospace';
+                    ctx.fillText(id.substring(0, 4), x+5, y+15);
+                    
+                    // Пульс
+                    ctx.fillStyle = '#0ff';
+                    ctx.fillRect(x+5, y+110, 130 * p.pulse, 5);
+                    
+                    x += 150;
+                    if (x > 640) break; // не выходим за край
+                }
+                
+                // Если в комнате - отправляем свою позицию
+                if (state.inRoom && state.socket && state.socket.connected) {
+                    sendMyPosition();
+                }
+                
+                requestAnimationFrame(drawLoop);
+            }
+
+            // ==================== ОТПРАВКА СВОЕЙ ПОЗИЦИИ (35 КБ/мин) ====================
+            function sendMyPosition() {
+                state.frameCount++;
+                
+                // Каждые 5 кадров отправляем (примерно 12 раз в сек при 60fps)
+                if (state.frameCount % 5 === 0) {
+                    try {
+                        // Анализируем изображение с камеры
+                        const imageData = ctx.getImageData(160, 0, 160, 180); // центр себя
+                        const data = imageData.data;
+                        
+                        // Вычисляем "координаты ДНК" из изображения
+                        let sumR = 0, sumG = 0, sumB = 0;
+                        for (let i = 0; i < data.length; i += 10) { // разрежаем для скорости
+                            sumR += data[i];
+                            sumG += data[i+1];
+                            sumB += data[i+2];
+                        }
+                        
+                        const total = data.length / 40;
+                        const rx = (sumR / total) / 255; // 0..1
+                        const ry = (sumG / total) / 255; // 0..1
+                        const pulse = Math.abs(Math.sin(Date.now() / 1000)) * 0.5 + 0.3;
+                        
+                        // Создаём пакет ~35 байт
+                        const packet = {
+                            id: state.myId,
+                            room: state.roomId,
+                            rx: rx,
+                            ry: ry,
+                            pulse: pulse,
+                            t: Date.now()
+                        };
+                        
+                        const packetStr = JSON.stringify(packet);
+                        state.bytesSent += packetStr.length;
+                        
+                        // Отправляем
+                        state.socket.emit('position', packet);
+                        
+                        // Обновляем статистику
+                        const now = Date.now();
+                        if (now - state.lastMinuteCheck > 60000) {
+                            const kbytes = (state.bytesSent / 1024).toFixed(1);
+                            bytesSentSpan.textContent = kbytes;
+                            state.bytesSent = 0;
+                            state.lastMinuteCheck = now;
+                        }
+                        
+                    } catch (e) {}
+                }
+            }
+
+            // ==================== ПОДКЛЮЧЕНИЕ К КОМНАТЕ ====================
+            function joinRoom() {
+                if (state.socket) {
+                    state.socket.disconnect();
+                }
+                
+                // Подключаемся к серверу
+                state.socket = io(CONFIG.SERVER_URL, {
+                    transports: ['websocket'],
+                    reconnection: true
+                });
+                
+                state.socket.on('connect', () => {
+                    console.log('Подключено к серверу');
+                    
+                    // Входим в комнату
+                    state.socket.emit('join', {
+                        id: state.myId,
+                        room: state.roomId
+                    });
+                    
+                    state.inRoom = true;
+                    updateUI();
+                });
+                
+                // Получаем список участников
+                state.socket.on('participants', (participants) => {
+                    state.participants = {};
+                    participants.forEach(p => {
+                        if (p.id !== state.myId) {
+                            state.participants[p.id] = p;
+                        }
+                    });
+                    updateParticipantsList();
+                });
+                
+                // Новый участник
+                state.socket.on('participantJoined', (participant) => {
+                    if (participant.id !== state.myId) {
+                        state.participants[participant.id] = participant;
+                        updateParticipantsList();
+                    }
+                });
+                
+                // Участник вышел
+                state.socket.on('participantLeft', (id) => {
+                    delete state.participants[id];
+                    updateParticipantsList();
+                });
+                
+                // Получаем позицию участника
+                state.socket.on('position', (data) => {
+                    if (data.id !== state.myId && state.participants[data.id]) {
+                        state.participants[data.id].rx = data.rx;
+                        state.participants[data.id].ry = data.ry;
+                        state.participants[data.id].pulse = data.pulse;
+                        state.participants[data.id].lastSeen = Date.now();
+                    }
+                });
+                
+                state.socket.on('disconnect', () => {
+                    state.inRoom = false;
+                    state.participants = {};
+                    updateUI();
+                });
+            }
+
+            // ==================== ВЫЙТИ ИЗ КОМНАТЫ ====================
+            function leaveRoom() {
+                if (state.socket) {
+                    state.socket.emit('leave', {
+                        id: state.myId,
+                        room: state.roomId
+                    });
+                    state.socket.disconnect();
+                }
+                
+                state.inRoom = false;
+                state.participants = {};
+                updateUI();
+            }
+
+            // ==================== ОБНОВЛЕНИЕ ИНТЕРФЕЙСА ====================
+            function updateUI() {
+                if (state.inRoom) {
+                    joinBtn.textContent = '🚪 ВЫЙТИ ИЗ КОМНАТЫ';
+                    joinBtn.classList.add('active');
+                    statusLed.className = 'status-led connected';
+                    statusText.textContent = `В КОМНАТЕ: ${state.roomId}`;
+                } else {
+                    joinBtn.textContent = '🚪 ВОЙТИ В КОМНАТУ';
+                    joinBtn.classList.remove('active');
+                    statusLed.className = 'status-led';
+                    statusText.textContent = 'НЕТ В КОМНАТЕ';
+                }
+                
+                updateParticipantsList();
+            }
+
+            // ==================== СПИСОК УЧАСТНИКОВ ====================
+            function updateParticipantsList() {
+                const listDiv = document.getElementById('participantsList');
+                const count = Object.keys(state.participants).length + (state.inRoom ? 1 : 0);
+                
+                participantCount.textContent = `👤 ${count}`;
+                
+                let html = '';
+                
+                // Себя показываем первым
+                if (state.inRoom) {
+                    html += `<span class="participant-badge" style="border-color:#0f0;">👤 Я (${state.myId.substring(0,4)})</span>`;
+                }
+                
+                // Другие участники
+                for (let id in state.participants) {
+                    html += `<span class="participant-badge">👤 ${id.substring(0,4)}</span>`;
+                }
+                
+                listDiv.innerHTML = html || '<span style="color:#666;">никого нет</span>';
+            }
+
+            // ==================== 3D СЦЕНА ====================
+            let scene, camera, renderer, points;
+            
+            function init3D() {
+                scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x050510);
+                
+                camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                camera.position.set(0, 10, 60);
+                camera.lookAt(0, 5, 0);
+                
+                renderer = new THREE.WebGLRenderer({ canvas: canvas3d });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(1);
+                
+                // Генерация 300k частиц
+                const positions = new Float32Array(CONFIG.MAX_PARTICLES * 3);
+                
+                for (let i = 0; i < CONFIG.MAX_PARTICLES; i++) {
+                    const rx = (Math.random() - 0.5) * CONFIG.ZONE_WIDTH;
+                    const ry = (Math.random() - 0.5) * CONFIG.ZONE_HEIGHT;
+                    
+                    const i3 = i * 3;
+                    positions[i3] = rx / CONFIG.X_SCALE;
+                    positions[i3 + 1] = 2 + Math.random() * 8;
+                    positions[i3 + 2] = ry / CONFIG.Z_SCALE;
+                }
+                
+                const geometry = new THREE.BufferGeometry();
+                geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                
+                // Создаем текстуру из канваса камеры
+                const videoTexture = new THREE.VideoTexture(cameraVideo);
+                videoTexture.minFilter = THREE.LinearFilter;
+                videoTexture.magFilter = THREE.LinearFilter;
+                
+                const material = new THREE.PointsMaterial({
+                    color: 0x00ffff,
+                    size: 0.15,
+                    map: createCircleTexture(),
+                    transparent: true,
+                    blending: THREE.AdditiveBlending
+                });
+                
+                points = new THREE.Points(geometry, material);
+                scene.add(points);
+                
+                particleInfo.textContent = '300k';
+            }
+            
+            function createCircleTexture() {
+                const canvas = document.createElement('canvas');
+                canvas.width = 32;
+                canvas.height = 32;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(16, 16, 14, 0, 2 * Math.PI);
+                ctx.fill();
+                return new THREE.CanvasTexture(canvas);
+            }
+
+            function update3D() {
+                if (!points) return;
+                
+                // Вращение
+                points.rotation.y += 0.0005;
+                
+                // Пульсация от участников
+                let totalPulse = 0;
+                for (let id in state.participants) {
+                    totalPulse += state.participants[id].pulse || 0;
+                }
+                
+                if (totalPulse > 0) {
+                    points.material.size = 0.15 + totalPulse * 0.1;
+                }
+            }
+
+            // ==================== СОБЫТИЯ ИНТЕРФЕЙСА ====================
+            joinBtn.onclick = async () => {
+                if (state.inRoom) {
+                    // Выходим
+                    leaveRoom();
+                    stopCamera();
+                } else {
+                    // Входим
+                    state.roomId = roomInput.value || 'dna-room';
+                    
+                    const started = await startCamera();
+                    if (!started) return;
+                    
+                    joinRoom();
+                }
+            };
+
+            navTo3D.onclick = () => {
+                studio3D.classList.add('active');
+                if (!scene) {
+                    init3D();
+                }
+            };
+
+            backFrom3d.onclick = () => {
+                studio3D.classList.remove('active');
+            };
+
+            roomInput.onchange = () => {
+                state.roomId = roomInput.value;
+            };
+
+            // ==================== АНИМАЦИЯ 3D ====================
+            function animate() {
+                if (studio3D.classList.contains('active')) {
+                    requestAnimationFrame(animate);
+                    update3D();
+                    renderer.render(scene, camera);
+                } else {
+                    requestAnimationFrame(animate);
+                }
+            }
+            animate();
+
+            // ==================== ИНИЦИАЛИЗАЦИЯ ====================
+            ctx.fillStyle = '#0a0a1a';
+            ctx.fillRect(0, 0, 640, 360);
+            ctx.fillStyle = '#0ff';
+            ctx.font = '16px Courier New';
+            ctx.textAlign = 'center';
+            ctx.fillText('НАЖМИ "ВОЙТИ В КОМНАТУ"', 320, 180);
+            
+            particleInfo.textContent = '300k';
+            bytesSentSpan.textContent = '0';
+            
+            // Очистка при закрытии
+            window.addEventListener('beforeunload', () => {
+                if (state.cameraStream) {
+                    state.cameraStream.getTracks().forEach(t => t.stop());
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
